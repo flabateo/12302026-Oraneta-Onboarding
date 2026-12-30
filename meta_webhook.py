@@ -129,32 +129,100 @@ async def receive_webhook(request:Request):
     return {"status":"ok"}
 
 async def queue_worker():
-    """Grupo consumidor recupera pendientes; la deduplicación impide reenvíos automáticos."""
+    """Procesa eventos y recupera pendientes en Redis 6.0."""
     import secrets
-    consumer=secrets.token_hex(8)
+
+    consumer = secrets.token_hex(8)
+    cursor = "-"
+    min_idle_time = 90000
+
     while True:
         try:
-            try:await redis_client.xgroup_create(STREAM,GROUP,id="0",mkstream=True)
+            try:
+                await redis_client.xgroup_create(
+                    STREAM, GROUP, id="0", mkstream=True
+                )
             except ResponseError as exc:
-                if "BUSYGROUP" not in str(exc):raise
-            # Rescatar eventos si un proceso terminó antes del ACK.
-            claimed=await redis_client.xautoclaim(STREAM,GROUP,consumer,min_idle_time=90000,start_id="0-0",count=10)
-            entries=claimed[1]
+                if "BUSYGROUP" not in str(exc):
+                    raise
+
+            pending = await redis_client.xpending_range(
+                STREAM,
+                GROUP,
+                min=cursor,
+                max="+",
+                count=100
+            )
+
+            candidates = [
+                item for item in pending
+                if item["message_id"] != cursor
+            ]
+
+            recoverable = [
+                item["message_id"]
+                for item in candidates
+                if item["time_since_delivered"] >= min_idle_time
+            ][:10]
+
+            if len(recoverable) == 10:
+                cursor = recoverable[-1]
+            elif len(pending) == 100:
+                cursor = pending[-1]["message_id"]
+            else:
+                cursor = "-"
+
+            entries = []
+
+            if recoverable:
+                entries = await redis_client.xclaim(
+                    STREAM,
+                    GROUP,
+                    consumer,
+                    min_idle_time=min_idle_time,
+                    message_ids=recoverable
+                )
+
             if not entries:
-                read=await redis_client.xreadgroup(GROUP,consumer,{STREAM:">"},count=10,block=1000)
-                entries=read[0][1] if read else []
-            for entry_id,fields in entries:
+                read = await redis_client.xreadgroup(
+                    GROUP,
+                    consumer,
+                    {STREAM: ">"},
+                    count=10,
+                    block=1000
+                )
+                entries = read[0][1] if read else []
+
+            for entry_id, fields in entries:
                 try:
-                    event=json.loads(decrypt_token(fields["data"]))
-                    # Evitar acciones tardías y datos antiguos.
-                    if time.time()-event["ts"]<86400:
+                    event = json.loads(
+                        decrypt_token(fields["data"])
+                    )
+
+                    if time.time() - event["ts"] < 86400:
                         await process_event(event)
-                    await redis_client.xack(STREAM,GROUP,entry_id)
-                    await redis_client.xdel(STREAM,entry_id)
-                except asyncio.CancelledError:raise
+
+                    await redis_client.xack(
+                        STREAM, GROUP, entry_id
+                    )
+                    await redis_client.xdel(
+                        STREAM, entry_id
+                    )
+
+                except asyncio.CancelledError:
+                    raise
+
                 except Exception:
-                    log.warning("Evento pendiente de recuperación (no se registran datos sensibles).")
-        except asyncio.CancelledError:raise
+                    log.warning(
+                        "Evento pendiente de recuperación "
+                        "(no se registran datos sensibles)."
+                    )
+
+        except asyncio.CancelledError:
+            raise
+
         except Exception:
-            log.warning("Cola de webhooks temporalmente no disponible.")
+            log.warning(
+                "Cola de webhooks temporalmente no disponible."
+            )
             await asyncio.sleep(3)
