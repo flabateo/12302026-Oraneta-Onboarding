@@ -27,6 +27,24 @@ def link(url,label):return f'<a class="button" href="{e(url)}">{e(label)}</a>'
 def label_input(label,name,type_="text",placeholder="",required=False,maxlength=200):
     return f'<label for="{e(name)}">{e(label)}</label><input id="{e(name)}" name="{e(name)}" type="{e(type_)}" placeholder="{e(placeholder)}" maxlength="{maxlength}" {"required" if required else ""}>'
 
-def login_page(request,message=""):
-    fields=label_input("Usuario","username",required=True)+label_input("Contraseña","password","password",required=True)
-    return page(request,"Acceso privado",'<section class="narrow">'+(f'<p class="error">{e(message)}</p>' if message else "")+form(request,"/login",fields,"Iniciar sesión")+"</section>",False)
+def login_page(request, message=""):
+    fields = label_input(
+        "Usuario de Oraneta", "username", required=True
+    ) + label_input(
+        "Contraseña de Oraneta", "password",
+        "password", required=True
+    )
+
+    content = (
+        '<section class="narrow">'
+        '<p>Acceso exclusivo para administradores y revisores autorizados.</p>'
+        '<p>Utiliza únicamente las credenciales asignadas por Oraneta. '
+        'No introduzcas contraseñas ni códigos de Facebook, '
+        'Instagram, WhatsApp o Meta.</p>'
+        + (f'<p class="error">{e(message)}</p>' if message else "")
+        + form(request, "/login", fields, "Acceder a Oraneta")
+        + '<p><a href="/">Volver a la página principal</a></p>'
+        + '</section>'
+    )
+
+    return page(request, "Acceso administrativo de Oraneta", content, False)

@@ -107,7 +107,21 @@ async def google_verification():
     )
 
 @app.get("/")
-async def home():return RedirectResponse("/onboarding",303)
+async def home(request: Request):
+    return page(
+        request,
+        "Oraneta Onboarding",
+        '<section class="narrow">'
+        '<p>Plataforma de Oraneta para conectar canales '
+        'de atención empresarial mediante autorización de Meta.</p>'
+        '<p>Los titulares autorizan sus cuentas directamente '
+        'en Meta. Oraneta no solicita contraseñas de Meta '
+        'ni códigos de seguridad.</p>'
+        '<p><a href="https://oraneta.com">Sitio oficial de Oraneta</a></p>'
+        '<a class="button" href="/login">Acceso administrativo</a>'
+        '</section>',
+        nav=False
+    )
 
 @app.get("/login")
 async def login_get(request:Request):return login_page(request)
