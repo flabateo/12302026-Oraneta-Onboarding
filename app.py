@@ -97,6 +97,15 @@ async def operation_error(request,exc):
 @app.get("/health")
 async def health():return {"status":"ok"}
 
+@app.get("/google520766f712f60ad9.html")
+async def google_verification():
+    from fastapi.responses import FileResponse
+
+    return FileResponse(
+        BASE_DIR / "google520766f712f60ad9.html",
+        media_type="text/html"
+    )
+
 @app.get("/")
 async def home():return RedirectResponse("/onboarding",303)
 
